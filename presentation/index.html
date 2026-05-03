@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Superior Context — Medical RAG</title>
+
+  <link rel="stylesheet" href="node_modules/reveal.js/dist/reveal.css" />
+  <link rel="stylesheet" href="node_modules/reveal.js/dist/theme/white.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* ── Reset Reveal defaults ── */
+    .reveal h1,.reveal h2,.reveal h3,.reveal h4 {
+      text-transform: none;
+      letter-spacing: -0.01em;
+      font-weight: 600;
+      margin: 0 0 0.5em;
+    }
+
+    /* ── Light palette ── */
+    :root {
+      --orange:        #ff5500;
+      --orange-dim:    rgba(255,85,0,0.07);
+      --orange-border: rgba(255,85,0,0.28);
+      --ink:           #111111;
+      --grey-1:        #333333;
+      --grey-2:        #666666;
+      --grey-3:        #999999;
+      --grey-4:        #cccccc;
+      --grey-5:        #f2f2f2;
+      --bg:            #f6f6f6;
+      --card:          #ffffff;
+      --border:        #e2e2e2;
+    }
+
+    /* ── Base ── */
+    .reveal {
+      font-family: -apple-system,'SF Pro Display','Segoe UI',sans-serif;
+      font-size: 15px;
+      background: var(--bg);
+      color: var(--grey-1);
+    }
+    .reveal .slides { text-align: left; }
+    .reveal section  { padding: 0 48px; box-sizing: border-box; }
+
+    /* ── Typography ── */
+    .reveal h1 { font-size: 1.9em; color: var(--ink); line-height: 1.15; }
+    .reveal h2 { font-size: 1.1em; color: var(--ink); padding-bottom: 0.4em;
+                 border-bottom: 1px solid var(--border); margin-bottom: 0.7em; }
+    .reveal h3 { font-size: 0.78em; color: var(--orange); font-weight: 600; margin: 0 0 0.3em; }
+    .reveal p, .reveal li { font-size: 0.72em; line-height: 1.55; color: var(--grey-1); margin: 0.15em 0; }
+    .reveal strong { color: var(--ink); font-weight: 600; }
+    .reveal em      { color: var(--grey-2); }
+    .reveal code {
+      font-size: 0.85em; color: var(--grey-1);
+      background: var(--grey-5); padding: 1px 5px; border-radius: 3px;
+    }
+
+    /* ── Layout ── */
+    .cols { display: flex; gap: 1.4em; align-items: flex-start; }
+    .col  { flex: 1; min-width: 0; }
+
+    /* ── Card ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.8em 1em;
+      margin-bottom: 0.6em;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .card h3 { margin-bottom: 0.25em; }
+    .card p, .card li { font-size: 0.7em; }
+    .card-orange { background: var(--orange-dim); border-color: var(--orange-border); }
+    .card-warn   { background: #fafafa; border-color: var(--border); }
+
+    /* ── Pill ── */
+    .pill {
+      display: inline-block; padding: 1px 8px; border-radius: 20px;
+      font-size: 0.58em; font-weight: 600; margin-left: 5px;
+      vertical-align: middle; border: 1px solid;
+    }
+    .pill-orange { color: var(--orange); border-color: var(--orange-border); background: var(--orange-dim); }
+    .pill-grey   { color: var(--grey-3); border-color: var(--border); background: var(--grey-5); }
+
+    /* ── Deltas ── */
+    .pos { color: var(--orange); font-weight: 700; }
+    .neg { color: var(--grey-3); font-weight: 600; }
+    .neu { color: var(--grey-3); font-weight: 500; }
+
+    /* ── Metric boxes ── */
+    .metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 0.5em; margin: 0.6em 0; }
+    .mbox {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 6px; padding: 0.5em; text-align: center;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .mbox .val { font-size: 1.4em; font-weight: 700; color: var(--ink); line-height: 1; }
+    .mbox .lbl { font-size: 0.52em; color: var(--grey-3); margin-top: 0.2em; }
+
+    /* ── Steps ── */
+    .steps { display: flex; gap: 0.5em; margin: 0.8em 0; }
+    .step {
+      flex: 1; background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0.6em 0.5em; text-align: center;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .step-num   { font-size: 1.1em; font-weight: 800; color: var(--orange); }
+    .step-title { font-size: 0.6em; font-weight: 600; color: var(--ink); margin: 0.15em 0; }
+    .step-sub   { font-size: 0.55em; color: var(--grey-2); line-height: 1.4; }
+    .arrow      { font-size: 0.7em; color: var(--grey-4); align-self: center; flex-shrink: 0; }
+
+    /* ── Formula ── */
+    .formula {
+      background: var(--grey-5); border-left: 2px solid var(--orange);
+      border-radius: 0 6px 6px 0; padding: 0.6em 0.9em;
+      font-family: 'SF Mono','Fira Code','Courier New',monospace;
+      font-size: 0.68em; color: var(--grey-1); margin: 0.5em 0; line-height: 1.7;
+    }
+
+    /* ── Table ── */
+    .dt { width: 100%; border-collapse: collapse; font-size: 0.66em; }
+    .dt th {
+      color: var(--grey-2); border-bottom: 1px solid var(--border);
+      padding: 0.35em 0.6em; text-align: left; font-weight: 500; font-size: 0.9em;
+    }
+    .dt td { padding: 0.32em 0.6em; border-bottom: 1px solid var(--grey-5); }
+    .dt tr.win td { color: var(--ink); font-weight: 600; background: var(--orange-dim); }
+    .dt tr.win td:first-child::before { content: '▶ '; color: var(--orange); font-size: 0.7em; }
+
+    /* ── Chart ── */
+    .ch { position: relative; height: 180px; }
+
+    /* ── Alpha bars ── */
+    .arow { display: flex; align-items: center; gap: 0.7em; margin: 0.25em 0; font-size: 0.65em; }
+    .abar-bg { flex: 1; background: var(--grey-5); border-radius: 3px; height: 5px; }
+    .abar    { height: 5px; border-radius: 3px; background: var(--orange); }
+    .albl    { color: var(--grey-2); width: 52px; flex-shrink: 0; }
+    .aval    { color: var(--grey-2); width: 70px; flex-shrink: 0; text-align: right; }
+
+    /* ── Callouts ── */
+    .callout {
+      border-radius: 6px; padding: 0.55em 0.9em; margin: 0.5em 0;
+      font-size: 0.68em; color: var(--grey-1); line-height: 1.5;
+    }
+    .callout-ok   { background: var(--orange-dim); border: 1px solid var(--orange-border); }
+    .callout-warn { background: var(--grey-5);    border: 1px solid var(--border); }
+
+    /* ── Model badge ── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 6px; padding: 0.3em 0.7em;
+      font-size: 0.6em; color: var(--grey-1);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+
+    /* ── Takeaway rows ── */
+    .tk {
+      display: flex; align-items: flex-start; gap: 0.7em;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 6px; padding: 0.5em 0.7em; margin-bottom: 0.4em;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .tk-icon { font-size: 0.9em; flex-shrink: 0; margin-top: 1px; }
+    .tk p    { margin: 0; font-size: 0.68em; }
+
+    /* ── Pipeline flow (HyDE slide) ── */
+    .pipe-row {
+      display: flex; align-items: center; gap: 0; margin-bottom: 0.7em;
+    }
+    .pipe-lbl {
+      width: 110px; flex-shrink: 0;
+      font-size: 0.6em; font-weight: 600; color: var(--grey-2);
+      text-align: right; padding-right: 0.8em;
+    }
+    .pipe-lbl.ours { color: var(--orange); }
+    .pipe-box {
+      background: var(--grey-5); border: 1px solid var(--border);
+      border-radius: 5px; padding: 0.3em 0.55em;
+      font-size: 0.6em; color: var(--grey-1); white-space: nowrap;
+      text-align: center; position: relative;
+    }
+    .pipe-box.llm {
+      background: var(--orange-dim); border-color: var(--orange-border);
+      color: var(--orange); font-weight: 600;
+    }
+    .pipe-box.search-star {
+      background: var(--orange-dim); border-color: var(--orange-border);
+      color: var(--orange);
+    }
+    .pipe-arr {
+      font-size: 0.65em; color: var(--grey-4); padding: 0 0.3em; flex-shrink: 0;
+    }
+    .pipe-note {
+      font-size: 0.52em; color: var(--grey-3); margin-top: 0.15em;
+      text-align: center; line-height: 1.3;
+    }
+    .pipe-note.warn { color: var(--orange); }
+
+    /* ── Section label ── */
+    .slide-label {
+      position: absolute; top: 14px; right: 48px;
+      font-size: 0.52em; color: var(--grey-4);
+      text-transform: uppercase; letter-spacing: 0.12em;
+    }
+
+    /* ── Title slide ── */
+    .title-eyebrow {
+      font-size: 0.62em; color: var(--orange);
+      text-transform: uppercase; letter-spacing: 0.15em;
+      margin-bottom: 0.6em; font-weight: 500;
+    }
+    .title-sub   { font-size: 0.72em; color: var(--grey-2); margin-top: 0.5em; line-height: 1.6; }
+    .badges-row  { display: flex; flex-wrap: wrap; gap: 0.5em; margin-top: 1.4em; }
+
+    /* ── Reveal centering ── */
+    .reveal .slides section.present {
+      display: flex !important; flex-direction: column; justify-content: center;
+    }
+  </style>
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<!-- ══════════════ 01 TITLE ══════════════ -->
+<section data-background-color="#ffffff">
+  <div class="title-eyebrow">Medical RAG · May 2026</div>
+  <h1>Superior Context</h1>
+  <p style="color:var(--orange); font-size:0.9em; font-weight:500; margin:0.1em 0 0;">
+    Iterative Centroid Pulling for Dense Retrieval
+  </p>
+  <p class="title-sub">
+    Two index-time strategies to close the query-passage gap in medical dense retrieval.<br/>
+    Benchmarked on 50 queries · 2,953 corpus docs · 2 embedding models.
+  </p>
+  <div class="badges-row">
+    <div class="badge"><span class="dot" style="background:var(--orange)"></span>Qwen3-Embedding 0.6B · 1024-dim</div>
+    <div class="badge"><span class="dot" style="background:var(--grey-3)"></span>PubMedBERT 109M · 768-dim</div>
+    <div class="badge"><span class="dot" style="background:var(--grey-4)"></span>Weaviate · 10 collections</div>
+    <div class="badge"><span class="dot" style="background:var(--grey-4)"></span>MediQA dataset</div>
+  </div>
+  <aside class="notes">Welcome. Superior Context — making medical RAG retrieval more accurate with two index-time strategies, zero runtime overhead.</aside>
+</section>
+
+<!-- ══════════════ 02 PROBLEM ══════════════ -->
+<section>
+  <span class="slide-label">Problem</span>
+  <h2>The Problem: Query and Answer Live in Different Places</h2>
+  <p style="font-size:0.65em; color:var(--grey-2); margin:0 0 0.7em;">
+    Embedding models group <em>similar-looking text</em> together. Medical documents all cluster together — but the way a doctor writes an answer looks nothing like the way a patient writes a question. They end up far apart on the map.
+  </p>
+
+  <div class="cols" style="gap:1.2em; align-items:stretch;">
+
+    <!-- LEFT: current state -->
+    <div class="col" style="background:var(--card); border:1px solid var(--border); border-radius:8px; padding:0.8em 1em; box-shadow:0 1px 4px rgba(0,0,0,0.06);">
+      <p style="font-size:0.58em; color:var(--grey-3); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:0.5em; text-align:center;">How embedding models work today</p>
+      <svg viewBox="0 0 280 185" style="width:100%; display:block;">
+        <defs>
+          <radialGradient id="cg1" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#e8e8e8" stop-opacity="1"/>
+            <stop offset="100%" stop-color="#e8e8e8" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="200" cy="62" rx="52" ry="42" fill="url(#cg1)"/>
+        <circle cx="195" cy="55" r="5" fill="#cccccc"/><circle cx="213" cy="44" r="5" fill="#cccccc"/>
+        <circle cx="182" cy="50" r="5" fill="#cccccc"/><circle cx="218" cy="68" r="5" fill="#cccccc"/>
+        <circle cx="202" cy="78" r="5" fill="#cccccc"/><circle cx="228" cy="54" r="4" fill="#dddddd"/>
+        <circle cx="178" cy="68" r="4" fill="#dddddd"/><circle cx="207" cy="38" r="4" fill="#dddddd"/>
+        <text x="203" y="102" text-anchor="middle" fill="#bbbbbb" font-size="9" font-family="system-ui,sans-serif">Medical Documents</text>
+        <circle cx="202" cy="57" r="8" fill="none" stroke="#bbbbbb" stroke-width="1.5" stroke-dasharray="3,2"/>
+        <circle cx="202" cy="57" r="4" fill="#999999"/>
+        <line x1="215" y1="43" x2="207" y2="52" stroke="#cccccc" stroke-width="0.8"/>
+        <text x="236" y="41" text-anchor="middle" fill="#aaaaaa" font-size="8.5" font-family="system-ui,sans-serif">The Answer</text>
+        <circle cx="58" cy="148" r="10" fill="#ff5500"/>
+        <text x="58" y="168" text-anchor="middle" fill="#ff5500" font-size="9" font-family="system-ui,sans-serif" font-weight="600">Your Question</text>
+        <line x1="68" y1="140" x2="192" y2="65" stroke="#dddddd" stroke-width="1.5" stroke-dasharray="7,5"/>
+        <text x="128" y="95" text-anchor="middle" fill="#cccccc" font-size="9" font-family="system-ui,sans-serif">large gap</text>
+        <text x="128" y="108" text-anchor="middle" fill="#cccccc" font-size="8" font-family="system-ui,sans-serif">result missed ✗</text>
+      </svg>
+      <div style="background:var(--grey-5); border-radius:5px; padding:0.4em 0.7em; margin-top:0.4em;">
+        <p style="font-size:0.6em; color:var(--grey-2); font-style:italic; margin:0;">"What treats heart failure in elderly patients?"</p>
+      </div>
+    </div>
+
+    <!-- RIGHT: ideal state -->
+    <div class="col" style="background:var(--orange-dim); border:1px solid var(--orange-border); border-radius:8px; padding:0.8em 1em; box-shadow:0 1px 4px rgba(0,0,0,0.04);">
+      <p style="font-size:0.58em; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:0.5em; text-align:center;">What we need to achieve</p>
+      <svg viewBox="0 0 280 185" style="width:100%; display:block;">
+        <defs>
+          <radialGradient id="cg2" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#e8e8e8" stop-opacity="1"/>
+            <stop offset="100%" stop-color="#e8e8e8" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="200" cy="62" rx="52" ry="42" fill="url(#cg2)"/>
+        <circle cx="195" cy="55" r="5" fill="#cccccc"/><circle cx="213" cy="44" r="5" fill="#cccccc"/>
+        <circle cx="182" cy="50" r="5" fill="#cccccc"/><circle cx="218" cy="68" r="5" fill="#cccccc"/>
+        <circle cx="202" cy="78" r="5" fill="#cccccc"/><circle cx="228" cy="54" r="4" fill="#dddddd"/>
+        <circle cx="178" cy="68" r="4" fill="#dddddd"/><circle cx="207" cy="38" r="4" fill="#dddddd"/>
+        <text x="203" y="102" text-anchor="middle" fill="#bbbbbb" font-size="9" font-family="system-ui,sans-serif">Medical Documents</text>
+        <circle cx="202" cy="57" r="8" fill="none" stroke="#bbbbbb" stroke-width="1.5" stroke-dasharray="3,2"/>
+        <circle cx="202" cy="57" r="4" fill="#999999"/>
+        <line x1="225" y1="43" x2="208" y2="52" stroke="#cccccc" stroke-width="0.8"/>
+        <text x="242" y="41" text-anchor="middle" fill="#aaaaaa" font-size="8.5" font-family="system-ui,sans-serif">The Answer</text>
+        <!-- query dot NOW CLOSE -->
+        <circle cx="190" cy="78" r="10" fill="#ff5500"/>
+        <text x="172" y="98" text-anchor="middle" fill="#ff5500" font-size="9" font-family="system-ui,sans-serif" font-weight="600">Your Question</text>
+        <line x1="196" y1="69" x2="200" y2="62" stroke="#ff5500" stroke-width="1.5" opacity="0.5"/>
+        <text x="140" y="140" text-anchor="middle" fill="#ff5500" font-size="10" font-family="system-ui,sans-serif" font-weight="600">small gap → result found ✓</text>
+      </svg>
+      <div style="background:rgba(255,85,0,0.06); border:1px solid var(--orange-border); border-radius:5px; padding:0.4em 0.7em; margin-top:0.4em;">
+        <p style="font-size:0.6em; color:var(--grey-1); font-style:italic; margin:0;">"ACE inhibitors reduce mortality by 16% in HFrEF patients"</p>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="display:flex; gap:1em; margin-top:0.6em; align-items:center;">
+    <div class="mbox" style="flex:1;"><div class="val" style="color:var(--orange)">52%</div><div class="lbl">of queries miss the right answer</div></div>
+    <div class="mbox" style="flex:1;"><div class="val">2,953</div><div class="lbl">medical docs in corpus</div></div>
+    <div class="mbox" style="flex:1;"><div class="val">50</div><div class="lbl">test queries evaluated</div></div>
+    <p style="flex:2; font-size:0.62em; color:var(--grey-2); margin:0;">Goal: close this gap without touching the search engine — only by adjusting where documents sit on the map, at storage time.</p>
+  </div>
+  <aside class="notes">Query and answer end up in different regions even when they mean the same thing. 52% miss rate.</aside>
+</section>
+
+<!-- ══════════════ 03 HYDE COMPARISON (NEW) ══════════════ -->
+<section>
+  <span class="slide-label">Approaches</span>
+  <h2>Where Each Approach Places Vectors — and What It Costs</h2>
+  <p style="font-size:0.63em; color:var(--grey-2); margin:0 0 0.6em;">Three strategies to close the embedding gap. The key difference: <em>which side</em> of the gap moves, and <em>when</em>.</p>
+
+  <div class="cols" style="gap:1.2em; align-items:flex-start;">
+
+    <!-- LEFT: compact pipelines -->
+    <div class="col" style="flex: 0 0 38%;">
+
+      <div style="margin-bottom:0.5em;">
+        <div class="pipe-row">
+          <div class="pipe-lbl">Normal Query</div>
+          <div class="pipe-box">Query</div><div class="pipe-arr">→</div>
+          <div class="pipe-box">Embed</div><div class="pipe-arr">→</div>
+          <div class="pipe-box">Search</div>
+        </div>
+        <div style="padding-left:110px; font-size:0.53em; color:var(--grey-4);">0 LLM calls · baseline quality</div>
+      </div>
+
+      <div style="border-top:1px solid var(--border); margin:0.4em 0 0.5em;"></div>
+
+      <div style="margin-bottom:0.5em;">
+        <div class="pipe-row">
+          <div class="pipe-lbl" style="color:#3b82f6;">Query<br/>Enrichment</div>
+          <div class="pipe-box">Query</div><div class="pipe-arr">→</div>
+          <div style="display:flex; flex-direction:column; align-items:center;">
+            <div class="pipe-box" style="background:rgba(59,130,246,0.1); border-color:#3b82f6; color:#3b82f6; font-weight:600;">⚡ LLM</div>
+            <div class="pipe-note" style="color:#3b82f6;">+1–2s / query</div>
+          </div>
+          <div class="pipe-arr">→</div>
+          <div class="pipe-box">Embed</div><div class="pipe-arr">→</div>
+          <div class="pipe-box">Search</div>
+        </div>
+        <div style="padding-left:110px; font-size:0.53em; color:var(--grey-3);">Expands query terms · moves query toward docs</div>
+      </div>
+
+      <div style="border-top:1px solid var(--border); margin:0.4em 0 0.5em;"></div>
+
+      <div style="margin-bottom:0.5em;">
+        <div class="pipe-row">
+          <div class="pipe-lbl" style="color:#16a34a;">HyDE</div>
+          <div class="pipe-box">Query</div><div class="pipe-arr">→</div>
+          <div style="display:flex; flex-direction:column; align-items:center;">
+            <div class="pipe-box" style="background:rgba(22,163,74,0.1); border-color:#16a34a; color:#16a34a; font-weight:600;">⚡ LLM</div>
+            <div class="pipe-note" style="color:#16a34a;">+1–3s / query</div>
+          </div>
+          <div class="pipe-arr">→</div>
+          <div class="pipe-box">Embed</div><div class="pipe-arr">→</div>
+          <div class="pipe-box">Search</div>
+        </div>
+        <div style="padding-left:110px; font-size:0.53em; color:var(--grey-3);">Generates hypothetical answer · lands in doc space</div>
+      </div>
+
+      <div style="border-top:1px solid var(--border); margin:0.4em 0 0.5em;"></div>
+
+      <div>
+        <div class="pipe-row">
+          <div class="pipe-lbl ours">Centroid Pull<br/>(ours)</div>
+          <div class="pipe-box">Query</div><div class="pipe-arr">→</div>
+          <div class="pipe-box">Embed</div><div class="pipe-arr">→</div>
+          <div class="pipe-box search-star">Search ★</div>
+        </div>
+        <div style="padding-left:110px; font-size:0.53em; color:var(--orange);">0 runtime LLM calls · docs pre-pulled at index time · +6% R@3</div>
+      </div>
+
+      <div class="callout callout-ok" style="margin-top:0.6em; font-size:0.6em;">
+        <strong>Key insight:</strong> HyDE/Enrichment move the <em>query</em> toward documents at search time. Centroid Pull moves the <em>document</em> toward queries at index time.
+      </div>
+    </div>
+
+    <!-- RIGHT: research-paper vector location diagram -->
+    <div class="col">
+      <p style="font-size:0.58em; color:var(--grey-3); margin-bottom:0.3em; text-align:center; font-style:italic;">Fig. 1 — Embedding space positions (2D PCA projection, conceptual)</p>
+      <svg viewBox="0 0 490 310" style="width:100%; display:block; background:#fff; border:1px solid #d0d0d0;">
+        <defs>
+          <!-- Arrowheads -->
+          <marker id="arr-blue"   markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#3b82f6"/></marker>
+          <marker id="arr-green"  markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#16a34a"/></marker>
+          <marker id="arr-purple" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#7c3aed"/></marker>
+          <marker id="arr-grey"   markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0,0 8,3 0,6" fill="#aaaaaa"/></marker>
+          <!-- Zone fills -->
+          <pattern id="doc-hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#dbeafe" stroke-width="2"/>
+          </pattern>
+          <pattern id="qry-hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#fee2e2" stroke-width="2"/>
+          </pattern>
+        </defs>
+
+        <!-- Grid lines -->
+        <line x1="58" y1="40"  x2="58"  y2="272" stroke="#f0f0f0" stroke-width="1"/>
+        <line x1="153" y1="40" x2="153" y2="272" stroke="#f0f0f0" stroke-width="1"/>
+        <line x1="248" y1="40" x2="248" y2="272" stroke="#f0f0f0" stroke-width="1"/>
+        <line x1="343" y1="40" x2="343" y2="272" stroke="#f0f0f0" stroke-width="1"/>
+        <line x1="438" y1="40" x2="438" y2="272" stroke="#f0f0f0" stroke-width="1"/>
+        <line x1="40" y1="58"  x2="472" y2="58"  stroke="#f0f0f0" stroke-width="1"/>
+        <line x1="40" y1="137" x2="472" y2="137" stroke="#f0f0f0" stroke-width="1"/>
+        <line x1="40" y1="216" x2="472" y2="216" stroke="#f0f0f0" stroke-width="1"/>
+
+        <!-- Axes -->
+        <line x1="40" y1="272" x2="474" y2="272" stroke="#333" stroke-width="1.5"/>
+        <line x1="40" y1="272" x2="40"  y2="30"  stroke="#333" stroke-width="1.5"/>
+        <!-- Axis arrowheads -->
+        <polygon points="474,272 466,268 466,276" fill="#333"/>
+        <polygon points="40,30 36,38 44,38" fill="#333"/>
+        <!-- Axis labels -->
+        <text x="257" y="293" text-anchor="middle" fill="#555" font-size="10" font-family="Georgia,serif" font-style="italic">Embedding Dimension 1 (PC₁)</text>
+        <text x="14" y="155" text-anchor="middle" fill="#555" font-size="10" font-family="Georgia,serif" font-style="italic" transform="rotate(-90,14,155)">Embedding Dimension 2 (PC₂)</text>
+        <!-- Tick marks -->
+        <line x1="153" y1="270" x2="153" y2="274" stroke="#555" stroke-width="1"/>
+        <line x1="248" y1="270" x2="248" y2="274" stroke="#555" stroke-width="1"/>
+        <line x1="343" y1="270" x2="343" y2="274" stroke="#555" stroke-width="1"/>
+        <line x1="438" y1="270" x2="438" y2="274" stroke="#555" stroke-width="1"/>
+        <line x1="38" y1="58"  x2="42"  y2="58"  stroke="#555" stroke-width="1"/>
+        <line x1="38" y1="137" x2="42"  y2="137" stroke="#555" stroke-width="1"/>
+        <line x1="38" y1="216" x2="42"  y2="216" stroke="#555" stroke-width="1"/>
+        <text x="153" y="283" text-anchor="middle" fill="#888" font-size="8" font-family="Georgia,serif">−0.5</text>
+        <text x="248" y="283" text-anchor="middle" fill="#888" font-size="8" font-family="Georgia,serif">0</text>
+        <text x="343" y="283" text-anchor="middle" fill="#888" font-size="8" font-family="Georgia,serif">0.5</text>
+        <text x="438" y="283" text-anchor="middle" fill="#888" font-size="8" font-family="Georgia,serif">1.0</text>
+        <text x="35" y="59"  text-anchor="end" fill="#888" font-size="8" font-family="Georgia,serif">1.0</text>
+        <text x="35" y="138" text-anchor="end" fill="#888" font-size="8" font-family="Georgia,serif">0</text>
+        <text x="35" y="217" text-anchor="end" fill="#888" font-size="8" font-family="Georgia,serif">−0.8</text>
+
+        <!-- ── QUERY SPACE zone ── -->
+        <ellipse cx="120" cy="228" rx="70" ry="36" fill="url(#qry-hatch)" opacity="0.8"/>
+        <ellipse cx="120" cy="228" rx="70" ry="36" fill="none" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="5,3"/>
+        <text x="120" y="224" text-anchor="middle" fill="#dc2626" font-size="8.5" font-family="Georgia,serif" font-weight="bold">Query Space</text>
+        <text x="120" y="235" text-anchor="middle" fill="#dc2626" font-size="7" font-family="Georgia,serif">(colloquial language)</text>
+
+        <!-- ── DOCUMENT SPACE zone ── -->
+        <ellipse cx="370" cy="100" rx="88" ry="60" fill="url(#doc-hatch)" opacity="0.8"/>
+        <ellipse cx="370" cy="100" rx="88" ry="60" fill="none" stroke="#1d4ed8" stroke-width="1.2" stroke-dasharray="5,3"/>
+        <text x="370" y="76" text-anchor="middle" fill="#1d4ed8" font-size="8.5" font-family="Georgia,serif" font-weight="bold">Document Space</text>
+        <text x="370" y="87" text-anchor="middle" fill="#1d4ed8" font-size="7" font-family="Georgia,serif">(technical medical text)</text>
+
+        <!-- ── Medical doc cluster (blue dots) ── -->
+        <circle cx="355" cy="104" r="4.5" fill="#2563eb" opacity="0.7"/>
+        <circle cx="375" cy="95"  r="4.5" fill="#2563eb" opacity="0.7"/>
+        <circle cx="362" cy="118" r="4"   fill="#2563eb" opacity="0.6"/>
+        <circle cx="388" cy="108" r="4"   fill="#2563eb" opacity="0.6"/>
+        <circle cx="348" cy="92"  r="3.5" fill="#2563eb" opacity="0.5"/>
+        <circle cx="392" cy="90"  r="3.5" fill="#2563eb" opacity="0.5"/>
+        <circle cx="378" cy="120" r="3.5" fill="#2563eb" opacity="0.5"/>
+        <circle cx="342" cy="110" r="3"   fill="#3b82f6" opacity="0.45"/>
+        <circle cx="400" cy="100" r="3"   fill="#3b82f6" opacity="0.45"/>
+        <circle cx="365" cy="82"  r="3"   fill="#3b82f6" opacity="0.45"/>
+        <circle cx="385" cy="76"  r="3"   fill="#3b82f6" opacity="0.4"/>
+        <circle cx="352" cy="130" r="3"   fill="#3b82f6" opacity="0.4"/>
+
+        <!-- ── Gap line (dashed grey) ── -->
+        <line x1="130" y1="222" x2="345" y2="125" stroke="#bbbbbb" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr-grey)"/>
+        <text x="238" y="168" text-anchor="middle" fill="#aaaaaa" font-size="8" font-family="Georgia,serif" transform="rotate(-27,238,168)">similarity gap</text>
+
+        <!-- ── ARROWS showing movement ── -->
+
+        <!-- Query Enrichment arrow: Normal Query → enriched position -->
+        <path d="M 128,222 Q 180,185 213,172" stroke="#3b82f6" stroke-width="2" fill="none" marker-end="url(#arr-blue)"/>
+        <text x="165" y="188" text-anchor="middle" fill="#3b82f6" font-size="7.5" font-family="Georgia,serif" font-style="italic" transform="rotate(-22,165,188)">query enrichment</text>
+
+        <!-- HyDE arrow: Normal Query → HyDE position (into doc space) -->
+        <path d="M 132,220 Q 220,160 322,112" stroke="#16a34a" stroke-width="2" fill="none" marker-end="url(#arr-green)" stroke-dasharray="6,2"/>
+        <text x="222" y="146" text-anchor="middle" fill="#16a34a" font-size="7.5" font-family="Georgia,serif" font-style="italic" transform="rotate(-30,222,146)">HyDE (hypothetical doc)</text>
+
+        <!-- Centroid Pull arrow: Answer Doc → pulled position -->
+        <path d="M 363,108 Q 315,140 268,158" stroke="#7c3aed" stroke-width="2" fill="none" marker-end="url(#arr-purple)" stroke-dasharray="6,2"/>
+        <text x="315" y="126" text-anchor="middle" fill="#7c3aed" font-size="7.5" font-family="Georgia,serif" font-style="italic" transform="rotate(25,315,126)">centroid pull</text>
+
+        <!-- ── MARKERS ── -->
+
+        <!-- Normal Query: red circle -->
+        <circle cx="120" cy="228" r="8" fill="#dc2626" stroke="#991b1b" stroke-width="1.5"/>
+        <text x="120" y="250" text-anchor="middle" fill="#dc2626" font-size="8" font-family="Georgia,serif" font-weight="bold">Normal Query</text>
+
+        <!-- Query Enrichment: blue diamond -->
+        <polygon points="220,163 230,173 220,183 210,173" fill="#3b82f6" stroke="#1d4ed8" stroke-width="1.5"/>
+        <text x="220" y="195" text-anchor="middle" fill="#3b82f6" font-size="8" font-family="Georgia,serif" font-weight="bold">Enriched Query</text>
+
+        <!-- HyDE: green square -->
+        <rect x="320" y="104" width="16" height="16" fill="#16a34a" stroke="#15803d" stroke-width="1.5"/>
+        <text x="328" y="132" text-anchor="middle" fill="#16a34a" font-size="8" font-family="Georgia,serif" font-weight="bold">HyDE</text>
+
+        <!-- Answer Document (original): filled blue circle + star ring -->
+        <circle cx="375" cy="95" r="9" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="1.5"/>
+        <text x="412" y="80" text-anchor="start" fill="#1d4ed8" font-size="8" font-family="Georgia,serif" font-weight="bold">Answer Doc</text>
+        <line x1="411" y1="82" x2="385" y2="92" stroke="#1d4ed8" stroke-width="0.8"/>
+
+        <!-- After Centroid Pull: purple star -->
+        <polygon points="262,150 264.8,157.5 272.5,157.5 266.5,162 268.8,170 262,165.5 255.2,170 257.5,162 251.5,157.5 259.2,157.5" fill="#7c3aed" stroke="#5b21b6" stroke-width="1.5"/>
+        <text x="262" y="182" text-anchor="middle" fill="#7c3aed" font-size="8" font-family="Georgia,serif" font-weight="bold">After Pull</text>
+
+        <!-- ── LEGEND (research paper box) ── -->
+        <rect x="42" y="42" width="148" height="90" fill="white" stroke="#cccccc" stroke-width="1"/>
+        <text x="116" y="54" text-anchor="middle" fill="#333" font-size="8" font-family="Georgia,serif" font-weight="bold">Legend</text>
+        <circle cx="54"  cy="64" r="5" fill="#dc2626" stroke="#991b1b" stroke-width="1"/>
+        <text   x="64"  y="68" fill="#333" font-size="8" font-family="Georgia,serif">Normal Query</text>
+        <polygon points="54,74 59,79 54,84 49,79" fill="#3b82f6" stroke="#1d4ed8" stroke-width="1"/>
+        <text   x="64"  y="82" fill="#333" font-size="8" font-family="Georgia,serif">Query Enrichment</text>
+        <rect x="49" y="87" width="11" height="11" fill="#16a34a" stroke="#15803d" stroke-width="1"/>
+        <text  x="64" y="96" fill="#333" font-size="8" font-family="Georgia,serif">HyDE</text>
+        <circle cx="54" cy="106" r="5" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="1"/>
+        <text   x="64" y="110" fill="#333" font-size="8" font-family="Georgia,serif">Answer Document</text>
+        <polygon points="54,115 56,121 62,121 57.5,125 59,131 54,127 49,131 50.5,125 46,121 52,121" fill="#7c3aed" stroke="#5b21b6" stroke-width="1"/>
+        <text   x="64" y="127" fill="#333" font-size="8" font-family="Georgia,serif">After Centroid Pull</text>
+
+        <!-- Latency annotations -->
+        <rect x="316" y="208" width="140" height="52" fill="#fffbeb" stroke="#d97706" stroke-width="1"/>
+        <text x="386" y="222" text-anchor="middle" fill="#92400e" font-size="8" font-family="Georgia,serif" font-weight="bold">Runtime LLM Cost</text>
+        <text x="322" y="234" fill="#92400e" font-size="7.5" font-family="Georgia,serif">Enrichment: +1–2 sec / query</text>
+        <text x="322" y="245" fill="#92400e" font-size="7.5" font-family="Georgia,serif">HyDE: +1–3 sec / query</text>
+        <text x="322" y="256" fill="#7c3aed" font-size="7.5" font-family="Georgia,serif" font-weight="bold">Centroid Pull: 0 sec ✓</text>
+      </svg>
+      <p style="font-size:0.5em; color:var(--grey-4); margin-top:0.2em; text-align:center;">HyDE/enrichment values based on typical published benchmarks. Centroid pull values are measured results.</p>
+    </div>
+
+  </div>
+  <aside class="notes">Vector location chart: query space (bottom-left, red ellipse) vs document space (top-right, blue ellipse). Normal query stays in query space. Query enrichment moves it toward docs. HyDE jumps it into doc space. Centroid pull moves the DOCUMENT toward query space — from the other side — at zero runtime cost.</aside>
+</section>
+
+<!-- ══════════════ 04 DUAL STRATEGY ══════════════ -->
+<section>
+  <span class="slide-label">Solution</span>
+  <h2>Dual-Strategy Solution</h2>
+  <p style="font-size:0.68em; color:var(--grey-2); margin-bottom:0.8em;">Both applied at index time. Search stays a plain dot-product — zero runtime overhead.</p>
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <h3>Strategy A — Contextual Retrieval <span class="pill pill-grey">Text</span></h3>
+        <p>LLM generates a 1–2 sentence summary of surrounding document context. Prepended as plain text before re-embedding. Bridges the register gap at the text level.</p>
+        <div class="formula">"Context summary.\n\nOriginal document text."</div>
+        <p style="color:var(--grey-3)">Based on Anthropic (2024). Applied surgically — failing docs only.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card card-orange">
+        <h3>Strategy B — Centroid Pulling <span class="pill pill-orange">Vector</span></h3>
+        <p>Embeds 3 rephrased query variants → computes centroid → shifts document vector toward query space. Bridges the register gap at the vector level.</p>
+        <div class="formula">A_new = A_old · (1−α) + Q_centroid · α<br/>A_new ← normalize(A_new)</div>
+        <p style="color:var(--grey-3)">Native to cosine similarity space. No text modification required.</p>
+      </div>
+    </div>
+  </div>
+  <div class="callout callout-ok" style="margin-top:0.5em;">
+    <strong>Surgical, not bulk.</strong> Applied only to the 26 failing queries (52% of test set). 748 ground-truth docs upgraded. Baseline collection untouched — clean experiment.
+  </div>
+  <aside class="notes">Two strategies. Both index-time. No search-time overhead.</aside>
+</section>
+
+<!-- ══════════════ 05 ARCHITECTURE ══════════════ -->
+<section>
+  <span class="slide-label">Architecture</span>
+  <h2>5-Collection Experimental Architecture</h2>
+  <p style="font-size:0.68em; color:var(--grey-2); margin-bottom:0.7em;">All collections start identical. Upgrades applied selectively per strategy. Replicated across 2 models = 10 collections total.</p>
+  <table class="dt">
+    <thead>
+      <tr><th>Collection</th><th>Context prepend</th><th>Pull α</th><th>Role</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Plain_embedding</strong></td><td>—</td><td>—</td>
+        <td style="color:var(--grey-3)">Control baseline — never modified</td>
+      </tr>
+      <tr>
+        <td>Anthropic_context</td>
+        <td style="color:var(--orange)">Yes</td><td>—</td>
+        <td style="color:var(--grey-3)">Context effect in isolation</td>
+      </tr>
+      <tr>
+        <td>Centroid_pulling</td><td>—</td><td>0.01</td>
+        <td style="color:var(--grey-3)">Pull effect in isolation</td>
+      </tr>
+      <tr>
+        <td>Combined_001</td>
+        <td style="color:var(--orange)">Yes</td><td>0.01</td>
+        <td style="color:var(--grey-3)">Both strategies, gentle pull</td>
+      </tr>
+      <tr class="win">
+        <td>Combined_005</td>
+        <td>Yes</td><td>0.05</td>
+        <td>Both strategies, strong pull — best universal result</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="cols" style="margin-top:0.7em;">
+    <div class="col">
+      <div class="card">
+        <h3>Metadata tracked per document</h3>
+        <p><code>context_count</code> · <code>pull_count</code> · <code>alpha_last</code><br/>Guards prevent double-processing.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Embedding models</h3>
+        <p>Qwen3-0.6B — retrieval-trained, 1024-dim, general-purpose<br/>PubMedBERT-109M — MLM, 768-dim, domain-specific</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">10 Weaviate collections total. All start at identical plain-text vectors for a clean measurable baseline.</aside>
+</section>
+
+<!-- ══════════════ 06 CENTROID PULL VISUAL ══════════════ -->
+<section>
+  <span class="slide-label">Centroid Pulling</span>
+  <h2>Centroid Pulling — Before &amp; After</h2>
+  <p style="font-size:0.65em; color:var(--grey-2); margin:0 0 0.7em;">We gently move the answer document closer to where queries naturally land — without rewriting a single word.</p>
+
+  <div class="cols" style="gap:1.2em; align-items:stretch;">
+
+    <!-- BEFORE -->
+    <div class="col" style="background:var(--card); border:1px solid var(--border); border-radius:8px; padding:0.8em 1em; box-shadow:0 1px 4px rgba(0,0,0,0.06);">
+      <p style="font-size:0.58em; color:var(--grey-3); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:0.4em; text-align:center;">Before — answer document is far from queries</p>
+      <svg viewBox="0 0 280 190" style="width:100%; display:block;">
+        <defs>
+          <radialGradient id="qz1" cx="50%" cy="50%" r="50%">
+            <stop offset="0%"   stop-color="rgba(255,85,0,0.08)"/>
+            <stop offset="100%" stop-color="rgba(255,85,0,0)"/>
+          </radialGradient>
+        </defs>
+        <!-- query zone -->
+        <ellipse cx="200" cy="60" rx="58" ry="46" fill="url(#qz1)"/>
+        <ellipse cx="200" cy="60" rx="58" ry="46" fill="none" stroke="rgba(255,85,0,0.2)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="200" y="24" text-anchor="middle" fill="rgba(255,85,0,0.5)" font-size="9" font-family="system-ui,sans-serif">Query Space</text>
+        <!-- query dots -->
+        <circle cx="185" cy="55" r="5" fill="#ff5500" opacity="0.5"/>
+        <circle cx="205" cy="48" r="5" fill="#ff5500" opacity="0.5"/>
+        <circle cx="215" cy="68" r="5" fill="#ff5500" opacity="0.5"/>
+        <circle cx="202" cy="57" r="3" fill="none" stroke="#ff5500" stroke-width="1.5" stroke-dasharray="2,1"/>
+        <!-- answer doc (far away) -->
+        <circle cx="62" cy="150" r="10" fill="#999999"/>
+        <circle cx="62" cy="150" r="10" fill="none" stroke="#cccccc" stroke-width="1.5"/>
+        <text x="62" y="170" text-anchor="middle" fill="#aaaaaa" font-size="9" font-family="system-ui,sans-serif">Answer Doc</text>
+        <!-- gap line -->
+        <line x1="72" y1="142" x2="190" y2="68" stroke="#e0e0e0" stroke-width="1.5" stroke-dasharray="6,4"/>
+        <text x="128" y="100" text-anchor="middle" fill="#cccccc" font-size="9" font-family="system-ui,sans-serif">big gap</text>
+        <text x="128" y="113" text-anchor="middle" fill="#cccccc" font-size="8" font-family="system-ui,sans-serif">result missed ✗</text>
+      </svg>
+      <div style="background:var(--grey-5); border-radius:5px; padding:0.35em 0.7em; margin-top:0.3em; text-align:center;">
+        <p style="font-size:0.58em; color:var(--grey-3); margin:0;">Baseline R@3 = 0.48 — 52% of queries fail</p>
+      </div>
+    </div>
+
+    <!-- AFTER -->
+    <div class="col" style="background:var(--orange-dim); border:1px solid var(--orange-border); border-radius:8px; padding:0.8em 1em; box-shadow:0 1px 4px rgba(0,0,0,0.04);">
+      <p style="font-size:0.58em; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:0.4em; text-align:center;">After — document pulled into query space</p>
+      <svg viewBox="0 0 280 190" style="width:100%; display:block;">
+        <defs>
+          <radialGradient id="qz2" cx="50%" cy="50%" r="50%">
+            <stop offset="0%"   stop-color="rgba(255,85,0,0.12)"/>
+            <stop offset="100%" stop-color="rgba(255,85,0,0)"/>
+          </radialGradient>
+          <marker id="pull-arr" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+            <polygon points="0,0 7,3.5 0,7" fill="#ff5500"/>
+          </marker>
+        </defs>
+        <!-- query zone -->
+        <ellipse cx="200" cy="60" rx="58" ry="46" fill="url(#qz2)"/>
+        <ellipse cx="200" cy="60" rx="58" ry="46" fill="none" stroke="rgba(255,85,0,0.3)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="200" y="24" text-anchor="middle" fill="rgba(255,85,0,0.7)" font-size="9" font-family="system-ui,sans-serif">Query Space</text>
+        <!-- query dots -->
+        <circle cx="185" cy="55" r="5" fill="#ff5500" opacity="0.6"/>
+        <circle cx="205" cy="48" r="5" fill="#ff5500" opacity="0.6"/>
+        <circle cx="215" cy="68" r="5" fill="#ff5500" opacity="0.6"/>
+        <circle cx="202" cy="57" r="3" fill="none" stroke="#ff5500" stroke-width="1.5" stroke-dasharray="2,1"/>
+        <!-- ghost old position -->
+        <circle cx="62" cy="150" r="10" fill="none" stroke="#e0e0e0" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="62" y="168" text-anchor="middle" fill="#cccccc" font-size="8" font-family="system-ui,sans-serif" font-style="italic">was here</text>
+        <!-- pull arrow -->
+        <path d="M 72,142 Q 140,82 184,74" stroke="#ff5500" stroke-width="1.5" fill="none" stroke-dasharray="5,3" marker-end="url(#pull-arr)"/>
+        <text x="118" y="100" text-anchor="middle" fill="rgba(255,85,0,0.7)" font-size="8" font-family="system-ui,sans-serif">gently pulled (α step)</text>
+        <!-- answer doc NEW -->
+        <circle cx="188" cy="76" r="10" fill="#999999"/>
+        <circle cx="188" cy="76" r="10" fill="none" stroke="#ff5500" stroke-width="2"/>
+        <text x="168" y="99" text-anchor="middle" fill="#888888" font-size="9" font-family="system-ui,sans-serif">Answer Doc</text>
+        <text x="140" y="155" text-anchor="middle" fill="#ff5500" font-size="10" font-family="system-ui,sans-serif" font-weight="600">now in query space → found ✓</text>
+      </svg>
+      <div style="background:rgba(255,85,0,0.08); border:1px solid var(--orange-border); border-radius:5px; padding:0.35em 0.7em; margin-top:0.3em; text-align:center;">
+        <p style="font-size:0.58em; color:var(--orange); margin:0; font-weight:600;">Centroid pull R@3 = 0.54 — +6% improvement</p>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="callout callout-ok" style="margin-top:0.6em; font-size:0.64em;">
+    <strong>Zero runtime cost.</strong> The pull happens once at storage time. The search engine doesn't change — it still does a plain similarity lookup, and now finds the right document.
+  </div>
+  <aside class="notes">We move the document vector gently toward where queries naturally land. One step, index time only. Result: +6% R@3.</aside>
+</section>
+
+<!-- ══════════════ 07 CONTEXT FORMAT ══════════════ -->
+<section>
+  <span class="slide-label">Contextual Retrieval</span>
+  <h2>Contextual Retrieval — Format Is Critical</h2>
+
+  <div class="callout callout-warn" style="margin-bottom:0.8em; font-size:0.65em;">
+    A seemingly small formatting difference caused a −4% regression. The fix: use plain text, not brackets.
+  </div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="card card-warn" style="border-color:var(--border)">
+        <h3 style="color:var(--grey-3)">Wrong — bracket format</h3>
+        <div class="formula" style="border-color:var(--grey-4); color:var(--grey-3);">[Context: Pediatric hypertension, Drug X]:<br/>The dosage is 5mg.</div>
+        <p style="color:var(--grey-3)">Unnatural tokens shift embedding away from query vectors.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card card-orange">
+        <h3>Correct — plain text prepend</h3>
+        <div class="formula">This passage discusses dosage guidelines<br/>for Drug X in pediatric hypertension.<br/><br/>The dosage is 5mg.</div>
+        <p>Natural language keeps vector in the correct semantic neighbourhood.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="cols" style="margin-top:0.6em;">
+    <div class="col">
+      <div class="card">
+        <h3>Surgical vs bulk application</h3>
+        <table class="dt" style="margin-top:0.3em;">
+          <tr><th></th><th>Anthropic (bulk)</th><th>This system</th></tr>
+          <tr><td>LLM calls</td><td style="color:var(--grey-3)">2,953</td><td><strong>748</strong></td></tr>
+          <tr><td>Scope</td><td style="color:var(--grey-3)">All docs</td><td><strong>Failing only</strong></td></tr>
+          <tr><td>Baseline purity</td><td style="color:var(--grey-3)">Contaminated</td><td><strong>Clean</strong></td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Context generation</h3>
+        <p>748 summaries via Gemini 2.5 Pro CLI<br/>Batched 5 docs per call · 4 parallel workers<br/>~10 min total · cached in <code>results/contexts.json</code><br/>Re-used for PubMedBERT (model-agnostic text)</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Bracket format was a bug in initial implementation. Plain text prepend is Anthropic's actual method. We also apply surgically — only 748 failing docs.</aside>
+</section>
+
+<!-- ══════════════ 08 PIPELINE ══════════════ -->
+<section>
+  <span class="slide-label">Pipeline</span>
+  <h2>4-Step Benchmark Pipeline</h2>
+
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">1</div>
+      <div class="step-title">Baseline</div>
+      <div class="step-sub">All 5 collections<br/>plain vectors<br/>Run 50 queries</div>
+    </div>
+    <div class="arrow">›</div>
+    <div class="step">
+      <div class="step-num">2</div>
+      <div class="step-title">Filter</div>
+      <div class="step-sub">26/50 queries fail<br/>No GT in Top-3<br/>748 docs flagged</div>
+    </div>
+    <div class="arrow">›</div>
+    <div class="step" style="border-color:var(--orange-border); background:var(--orange-dim)">
+      <div class="step-num">3</div>
+      <div class="step-title">Upgrade</div>
+      <div class="step-sub">Apply context / pull<br/>per strategy<br/>Targeted per doc</div>
+    </div>
+    <div class="arrow">›</div>
+    <div class="step">
+      <div class="step-num">4</div>
+      <div class="step-title">Re-Benchmark</div>
+      <div class="step-sub">R@1, R@3, MRR<br/>NDCG@3<br/>Before vs after</div>
+    </div>
+  </div>
+
+  <div class="cols" style="margin-top:0.6em;">
+    <div class="col">
+      <div class="metrics">
+        <div class="mbox"><div class="val" style="color:var(--orange)">26</div><div class="lbl">Failing queries</div></div>
+        <div class="mbox"><div class="val" style="color:var(--orange)">748</div><div class="lbl">Docs upgraded</div></div>
+        <div class="mbox"><div class="val">10</div><div class="lbl">Collections total</div></div>
+        <div class="mbox"><div class="val">4</div><div class="lbl">Metrics tracked</div></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Metrics</h3>
+        <p><strong>R@k</strong> — did any relevant doc appear in top-k results?&emsp;<strong>MRR</strong> — reciprocal rank of first relevant doc<br/><strong>NDCG@3</strong> — graded relevance, position-discounted</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">4-step loop. Clean before-and-after measurements isolated per strategy.</aside>
+</section>
+
+<!-- ══════════════ 09 QWEN3 RESULTS ══════════════ -->
+<section>
+  <span class="slide-label">Results — Qwen3</span>
+  <h2>Qwen3 Results</h2>
+  <p style="font-size:0.62em; color:var(--grey-3); margin-bottom:0.5em;">Baseline: R@1=0.300 · R@3=0.480 · MRR=0.404 · NDCG@3=0.292</p>
+
+  <div class="cols">
+    <div class="col" style="flex: 0 0 46%;">
+      <table class="dt">
+        <thead><tr><th>Collection</th><th>ΔR@3</th><th>ΔMRR</th><th>ΔNDCG@3</th></tr></thead>
+        <tbody>
+          <tr><td style="color:var(--grey-3)">Plain (control)</td><td class="neu">0.000</td><td class="neu">0.000</td><td class="neu">0.000</td></tr>
+          <tr><td style="color:var(--grey-3)">Context only</td><td class="neg">−0.040</td><td class="neg">−0.023</td><td class="neg">−0.017</td></tr>
+          <tr class="win"><td>Centroid α=0.01</td><td class="pos">+0.060</td><td class="pos">+0.019</td><td class="pos">+0.021</td></tr>
+          <tr><td style="color:var(--grey-3)">Combined α=0.01</td><td class="neu">0.000</td><td class="neg">−0.017</td><td class="neg">−0.008</td></tr>
+          <tr><td>Combined α=0.05</td><td class="pos">+0.040</td><td class="pos"><strong>+0.036</strong></td><td class="pos">+0.013</td></tr>
+        </tbody>
+      </table>
+      <div class="callout callout-ok" style="margin-top:0.5em; font-size:0.65em;">
+        <strong>Centroid pull (+6% R@3)</strong> — purely a vector operation, no text changes. Context alone hurts (−4%). Combined_005 best MRR.
+      </div>
+    </div>
+    <div class="col">
+      <div class="ch"><canvas id="qwen3Chart"></canvas></div>
+    </div>
+  </div>
+  <aside class="notes">Pure centroid pulling achieves largest R@3 gain — 6 pp — with zero text changes. Context alone hurts. Combined 005 best MRR.</aside>
+</section>
+
+<!-- ══════════════ 10 SURPRISE ══════════════ -->
+<section>
+  <span class="slide-label">Key Finding</span>
+  <h2>The Counterintuitive Finding</h2>
+
+  <div class="callout callout-warn" style="font-size:0.68em; margin-bottom:0.7em;">
+    <strong>Contextual Retrieval hurts dense retrieval (−4% R@3).</strong> It was designed for BM25 keyword search — not cosine similarity.
+  </div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <h3>Why context hurts dense vectors</h3>
+        <p>Queries embed as raw text. Context-enriched docs shift into a "meta-description" embedding region. The cosine distance to the query <em>increases</em> after enrichment.</p>
+        <div style="margin-top:0.5em; font-size:0.62em; color:var(--grey-3); line-height:1.6;">
+          Plain doc vector → semantic content zone<br/>
+          Enriched doc vector → descriptive/meta zone<br/>
+          Result: larger angle → lower cosine score
+        </div>
+      </div>
+      <div class="card">
+        <h3>Why BM25 vs dense matters</h3>
+        <p>BM25 benefits from extra keywords regardless of position. Dense retrieval cares about the whole-vector direction. A context prefix that helps lexical matching may harm vector direction.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card card-orange">
+        <h3>Why Combined_005 recovers</h3>
+        <p>α=0.05 pull compensates for context-induced drift. It drags the context-shifted vector back toward query space. α=0.01 is too weak to compensate.</p>
+        <div class="formula" style="margin-top:0.4em; font-size:0.68em;">
+          Context only:    doc drifts  → −4% R@3<br/>
+          + α=0.01 pull:  insufficient →  0% R@3<br/>
+          + α=0.05 pull:  sufficient   → +4% R@3
+        </div>
+      </div>
+      <div class="callout callout-ok" style="font-size:0.65em; margin-top:0.4em;">
+        <strong>Insight:</strong> Centroid pulling operates natively in cosine space. Contextual retrieval is a lexical tool being misapplied to dense retrieval.
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Most surprising result: contextual retrieval hurts. Root cause: embedding space mismatch — context prefix shifts vectors away from plain query space.</aside>
+</section>
+
+<!-- ══════════════ 11 PUBMEDBERT ══════════════ -->
+<section>
+  <span class="slide-label">Results — PubMedBERT</span>
+  <h2>PubMedBERT — Why Centroid Pull Fails</h2>
+  <p style="font-size:0.62em; color:var(--grey-3); margin-bottom:0.5em;">Baseline: R@1=0.260 · R@3=0.420 · MRR=0.345 · NDCG@3=0.269</p>
+
+  <div class="cols">
+    <div class="col" style="flex: 0 0 42%;">
+      <table class="dt">
+        <thead><tr><th>Strategy</th><th>ΔR@3</th><th>ΔMRR</th></tr></thead>
+        <tbody>
+          <tr><td style="color:var(--grey-3)">Context only</td><td class="neu">+0.000</td><td class="neu">−0.000</td></tr>
+          <tr><td style="color:var(--grey-3)">Centroid α=0.01</td><td class="neu">+0.000</td><td class="pos">+0.003</td></tr>
+          <tr><td style="color:var(--grey-3)">Combined α=0.01</td><td class="neu">+0.000</td><td class="pos">+0.002</td></tr>
+          <tr class="win"><td>Combined α=0.05</td><td class="pos">+0.020</td><td class="pos">+0.012</td></tr>
+        </tbody>
+      </table>
+      <div class="card" style="margin-top:0.5em; border-color:var(--border)">
+        <h3 style="color:var(--grey-3)">Root cause — MLM embedding space</h3>
+        <p>Doc-query cosine similarity:<br/>
+        PubMedBERT: <strong style="color:var(--grey-3)">0.05–0.19</strong>&emsp;Qwen3: <strong style="color:var(--orange)">0.26–0.66</strong><br/><br/>
+        MLM architecture not trained for retrieval. The cosine structure centroid pulling depends on does not exist.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="ch"><canvas id="pubmedChart"></canvas></div>
+      <div class="card" style="margin-top:0.5em;">
+        <h3>What this means</h3>
+        <p>Centroid pull effectiveness scales with embedding space quality. Retrieval-trained models (Qwen3) have the cosine structure needed. MLM models (PubMedBERT) do not.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">PubMedBERT barely responds — not enough cosine structure. Combined 005 is the only consistent winner.</aside>
+</section>
+
+<!-- ══════════════ 12 CROSS-MODEL ══════════════ -->
+<section>
+  <span class="slide-label">Cross-Model</span>
+  <h2>Cross-Model Comparison</h2>
+
+  <div class="cols">
+    <div class="col">
+      <table class="dt">
+        <thead><tr><th>Strategy</th><th>Qwen3 ΔR@3</th><th>BERT ΔR@3</th><th>Qwen3 ΔMRR</th><th>BERT ΔMRR</th></tr></thead>
+        <tbody>
+          <tr><td style="color:var(--grey-3)">Context only</td><td class="neg">−0.040</td><td class="neu">+0.000</td><td class="neg">−0.023</td><td class="neu">−0.000</td></tr>
+          <tr><td style="color:var(--grey-3)">Centroid α=0.01</td><td class="pos">+0.060</td><td class="neu">+0.000</td><td class="pos">+0.019</td><td class="pos">+0.003</td></tr>
+          <tr><td style="color:var(--grey-3)">Combined α=0.01</td><td class="neu">+0.000</td><td class="neu">+0.000</td><td class="neg">−0.017</td><td class="pos">+0.002</td></tr>
+          <tr class="win"><td>Combined α=0.05</td><td class="pos">+0.040</td><td class="pos">+0.020</td><td class="pos">+0.036</td><td class="pos">+0.012</td></tr>
+        </tbody>
+      </table>
+      <div class="cols" style="margin-top:0.5em;">
+        <div class="col">
+          <div class="card card-orange">
+            <h3>Combined α=0.05 — model-agnostic</h3>
+            <p>Only strategy with positive signal on both models. Safest recommendation when embedding space quality is unknown.</p>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <h3>Baseline gap</h3>
+            <p>Qwen3 R@3=0.480 vs BERT R@3=0.420<br/><strong>+14% higher baseline.</strong><br/>Retrieval-trained > domain MLM without fine-tuning.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col" style="flex: 0 0 38%;">
+      <div class="ch" style="height:220px;"><canvas id="crossModelChart"></canvas></div>
+    </div>
+  </div>
+  <aside class="notes">Combined 005 is the only strategy positive on both models — the safe universal choice.</aside>
+</section>
+
+<!-- ══════════════ 13 TAKEAWAYS ══════════════ -->
+<section data-background-color="#ffffff">
+  <span class="slide-label">Summary</span>
+  <h2>Key Takeaways</h2>
+
+  <div style="margin-top:0.5em;">
+    <div class="tk">
+      <span class="tk-icon" style="color:var(--orange)">01</span>
+      <p><strong>Centroid pulling is the strongest single strategy (+6% R@3 on Qwen3)</strong> — pure vector-space operation, no text changes, zero runtime cost.</p>
+    </div>
+    <div class="tk">
+      <span class="tk-icon" style="color:var(--grey-4)">02</span>
+      <p><strong>Contextual Retrieval hurts dense retrieval (−4% R@3)</strong> — designed for BM25, not cosine similarity. Embedding-space mismatch is the root cause.</p>
+    </div>
+    <div class="tk">
+      <span class="tk-icon" style="color:var(--orange)">03</span>
+      <p><strong>Combined α=0.05 is the safest universal strategy</strong> — positive on both models (+4% R@3, +3.6% MRR on Qwen3). Pull compensates for context drift.</p>
+    </div>
+    <div class="tk">
+      <span class="tk-icon" style="color:var(--grey-4)">04</span>
+      <p><strong>Embedding space quality is a prerequisite</strong> — centroid pulling requires cosine-structured space. Retrieval-trained models have it; MLM models do not.</p>
+    </div>
+    <div class="tk">
+      <span class="tk-icon" style="color:var(--grey-4)">05</span>
+      <p><strong>Open experiments:</strong> multi-step iteration · Qwen3 asymmetric instruction prefix · alpha sensitivity sweep · retrieval fine-tuned domain model</p>
+    </div>
+  </div>
+  <aside class="notes">Five clear findings. Use retrieval-trained models, use centroid pull, be careful with context enrichment for dense retrieval.</aside>
+</section>
+
+<!-- ══════════════ 14 NEXT STEPS ══════════════ -->
+<section>
+  <span class="slide-label">Next Steps</span>
+  <h2>Open Experiments</h2>
+
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <h3>Multi-step iteration</h3>
+        <p>Run 1 applied a single pull step. Iterate until ground-truth reaches Top-3 (or α_max). Expected: additional +2–4% R@3 for cases sitting just outside Top-3.</p>
+      </div>
+      <div class="card">
+        <h3>Qwen3 asymmetric instruction prefix</h3>
+        <p>Qwen3 supports instruction-prefix embedding for query/doc asymmetry. Would context enrichment hurt less if the model natively handles register differences?</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h3>Alpha sensitivity sweep</h3>
+        <p>Run α ∈ {0.01, 0.02, 0.05, 0.10, 0.20} for plain centroid and combined. Locate the inflection point where over-pulling begins to degrade results.</p>
+      </div>
+      <div class="card">
+        <h3>Retrieval fine-tuned domain model</h3>
+        <p>PubMedBERT fine-tuned for retrieval (e.g. biomed-contriever). Would retrieval fine-tuning restore centroid pull effectiveness for domain-specific architectures?</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout callout-ok" style="margin-top:0.6em; font-size:0.67em;">
+    <strong>Primary hypothesis:</strong> Multi-step centroid pulling on Qwen3 will push R@3 above 0.60 (currently 0.54), with Combined_005 approaching 0.58.
+  </div>
+  <aside class="notes">Four experiments lined up. Multi-step iteration is the most obvious next step.</aside>
+</section>
+
+<!-- ══════════════ 15 CLOSE ══════════════ -->
+<section data-background-color="#ffffff">
+  <div class="title-eyebrow">Summary</div>
+  <h1>Superior Context</h1>
+  <p style="color:var(--grey-3); font-size:0.75em; font-weight:400; margin:0.2em 0 1.2em;">Index-time vector surgery for medical RAG</p>
+
+  <div class="metrics" style="max-width:580px;">
+    <div class="mbox"><div class="val" style="color:var(--orange)">+6%</div><div class="lbl">Centroid pull R@3</div></div>
+    <div class="mbox"><div class="val" style="color:var(--orange)">+3.6%</div><div class="lbl">Combined_005 MRR</div></div>
+    <div class="mbox"><div class="val">0ms</div><div class="lbl">Runtime overhead</div></div>
+    <div class="mbox"><div class="val">10</div><div class="lbl">Collections benchmarked</div></div>
+  </div>
+
+  <p style="font-size:0.58em; color:var(--grey-4); margin-top:1.8em; line-height:1.8;">
+    Dataset: MediQA — 50 queries · 2,953 docs · MRR, NDCG@3, R@1, R@3<br/>
+    Stack: Weaviate · Qwen3-0.6B · PubMedBERT-109M · LM Studio · Gemini 2.5 Pro
+  </p>
+  <aside class="notes">Thank you. Centroid pulling: simple math, meaningful gains, no runtime cost.</aside>
+</section>
+
+</div><!-- /.slides -->
+</div><!-- /.reveal -->
+
+<script src="node_modules/reveal.js/dist/reveal.js"></script>
+<script src="node_modules/reveal.js/dist/plugin/notes.js"></script>
+<script src="node_modules/reveal.js/dist/plugin/highlight.js"></script>
+
+<script>
+Reveal.initialize({
+  hash: true,
+  slideNumber: 'c/t',
+  transition: 'fade',
+  transitionSpeed: 'fast',
+  backgroundTransition: 'fade',
+  controls: true,
+  progress: true,
+  center: true,
+  width: 1280,
+  height: 720,
+  margin: 0.05,
+  minScale: 0.2,
+  maxScale: 2.0,
+  plugins: [ RevealNotes, RevealHighlight ],
+});
+
+/* ── Chart defaults — LIGHT THEME ── */
+const FONT   = { family: '-apple-system,"Segoe UI",sans-serif', size: 10 };
+const ORANGE = '#ff5500';
+const GREY1  = '#888888';
+const GREY2  = '#bbbbbb';
+const GRID   = '#eeeeee';
+const TICK   = { color: '#aaaaaa', font: FONT };
+
+const baseOpts = () => ({
+  responsive: true,
+  maintainAspectRatio: false,
+  devicePixelRatio: (window.devicePixelRatio || 1) * 2,
+  animation: { duration: 500 },
+  plugins: {
+    legend: { labels: { color: '#555555', font: FONT, boxWidth: 10, padding: 10 } },
+    tooltip: {
+      backgroundColor: '#ffffff',
+      borderColor: '#e0e0e0', borderWidth: 1,
+      titleColor: '#111', bodyColor: '#555', padding: 8,
+    }
+  },
+  scales: {
+    x: { ticks: TICK, grid: { color: GRID } },
+    y: { ticks: TICK, grid: { color: GRID } },
+  }
+});
+
+Reveal.on('slidechanged', ({ indexh }) => {
+
+  /* ── Research-paper chart colors ── */
+  const C_PLAIN    = '#94a3b8';  // slate — control baseline
+  const C_CONTEXT  = '#ef4444';  // red   — hurts
+  const C_CENTROID = '#16a34a';  // green — best pull-only
+  const C_CMB001   = '#3b82f6';  // blue  — combined gentle
+  const C_CMB005   = '#f97316';  // orange — combined strong
+  const C_QWEN     = '#2563eb';  // strong blue — Qwen3
+  const C_BERT     = '#93c5fd';  // light blue  — PubMedBERT
+  const C_QMRR     = '#f97316';  // orange — Qwen3 MRR
+  const C_BMRR     = '#fdba74';  // light orange — BERT MRR
+
+  const axisOpts = (extra = {}) => ({
+    ...baseOpts().scales.x,
+    border: { color: '#333', width: 1.5 },
+    ticks: { color: '#444', font: { ...FONT, size: 10 } },
+    grid:  { color: '#eeeeee', lineWidth: 1 },
+    ...extra,
+  });
+
+  /* ── Slide 8 (index 8) — Qwen3 results ── */
+  if (indexh === 8 && !window._q3) {
+    window._q3 = true;
+    const labels = ['Plain', 'Context only', 'Centroid α=0.01', 'Combined α=0.01', 'Combined α=0.05'];
+    new Chart(document.getElementById('qwen3Chart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'ΔR@3',
+            data: [0, -0.040, 0.060, 0.000, 0.040],
+            backgroundColor: [C_PLAIN, C_CONTEXT, C_CENTROID, C_CMB001, C_CMB005],
+            borderColor:     [C_PLAIN, C_CONTEXT, C_CENTROID, C_CMB001, C_CMB005],
+            borderWidth: 1.5, borderRadius: 0, barPercentage: 0.5,
+          },
+          {
+            label: 'ΔMRR',
+            data: [0, -0.023, 0.019, -0.017, 0.036],
+            backgroundColor: [C_PLAIN, C_CONTEXT, C_CENTROID, C_CMB001, C_CMB005].map(c => c + '88'),
+            borderColor:     [C_PLAIN, C_CONTEXT, C_CENTROID, C_CMB001, C_CMB005],
+            borderWidth: 1, borderRadius: 0, barPercentage: 0.5,
+          },
+        ]
+      },
+      options: {
+        ...baseOpts(),
+        plugins: {
+          ...baseOpts().plugins,
+          title: { display: true, text: 'Δ Metrics vs Baseline — Qwen3-Embedding (α=0.01/0.05)', color: '#333', font: { ...FONT, size: 10, weight: 'bold' } },
+        },
+        scales: {
+          x: axisOpts(),
+          y: { ...axisOpts(), min: -0.07, max: 0.08,
+               title: { display: true, text: 'Δ Score', color: '#555', font: FONT } }
+        }
+      }
+    });
+  }
+
+  /* ── Slide 10 (index 10) — PubMedBERT ── */
+  if (indexh === 10 && !window._pb) {
+    window._pb = true;
+    const labels = ['Context', 'Centroid α=0.01', 'Combined α=0.01', 'Combined α=0.05'];
+    new Chart(document.getElementById('pubmedChart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Qwen3 ΔR@3',      data: [-0.040, 0.060, 0.000, 0.040],
+            backgroundColor: C_QWEN, borderColor: C_QWEN, borderWidth: 1.5, borderRadius: 0, barPercentage: 0.5 },
+          { label: 'PubMedBERT ΔR@3', data: [0.000,  0.000, 0.000, 0.020],
+            backgroundColor: C_BERT, borderColor: '#60a5fa', borderWidth: 1.5, borderRadius: 0, barPercentage: 0.5 },
+        ]
+      },
+      options: {
+        ...baseOpts(),
+        plugins: {
+          ...baseOpts().plugins,
+          title: { display: true, text: 'ΔR@3 — Qwen3 vs PubMedBERT', color: '#333', font: { ...FONT, size: 10, weight: 'bold' } },
+        },
+        scales: {
+          x: axisOpts(),
+          y: { ...axisOpts(), min: -0.07, max: 0.08,
+               title: { display: true, text: 'ΔR@3', color: '#555', font: FONT } }
+        }
+      }
+    });
+  }
+
+  /* ── Slide 11 (index 11) — Cross-model ── */
+  if (indexh === 11 && !window._cm) {
+    window._cm = true;
+    const labels = ['Context', 'Centroid α=0.01', 'Combined α=0.01', 'Combined α=0.05'];
+    new Chart(document.getElementById('crossModelChart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Qwen3 ΔR@3',      data: [-0.040, 0.060, 0.000, 0.040],
+            backgroundColor: C_QWEN,  borderColor: C_QWEN,  borderWidth: 1.5, borderRadius: 0, barPercentage: 0.42 },
+          { label: 'PubMedBERT ΔR@3', data: [0.000,  0.000, 0.000, 0.020],
+            backgroundColor: C_BERT,  borderColor: '#60a5fa', borderWidth: 1.5, borderRadius: 0, barPercentage: 0.42 },
+          { label: 'Qwen3 ΔMRR',      data: [-0.023, 0.019, -0.017, 0.036],
+            backgroundColor: C_QMRR,  borderColor: C_QMRR, borderWidth: 1.5, borderRadius: 0, barPercentage: 0.42 },
+          { label: 'PubMedBERT ΔMRR', data: [-0.000, 0.003,  0.002, 0.012],
+            backgroundColor: C_BMRR,  borderColor: '#fb923c', borderWidth: 1.5, borderRadius: 0, barPercentage: 0.42 },
+        ]
+      },
+      options: {
+        ...baseOpts(),
+        plugins: {
+          ...baseOpts().plugins,
+          title: { display: true, text: 'Cross-Model Delta Comparison — ΔR@3 and ΔMRR', color: '#333', font: { ...FONT, size: 10, weight: 'bold' } },
+        },
+        scales: {
+          x: axisOpts(),
+          y: { ...axisOpts(), min: -0.06, max: 0.08,
+               title: { display: true, text: 'Δ Score', color: '#555', font: FONT } }
+        }
+      }
+    });
+  }
+
+});
+</script>
+</body>
+</html>

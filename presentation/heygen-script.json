@@ -1,0 +1,92 @@
+{
+  "title": "Superior Context — Medical RAG with Iterative Centroid Pulling",
+  "description": "Benchmark results from a two-strategy experiment: Contextual Retrieval + Iterative Centroid Pulling applied to 50 medical queries across 2,953 corpus documents.",
+  "avatar": "default",
+  "voice": "en-US",
+  "slides": [
+    {
+      "id": "01-title",
+      "slide_ref": "slide-1",
+      "duration_hint": 18,
+      "script": "This is Superior Context — an experiment in making medical RAG retrieval dramatically more accurate using two strategies applied entirely at index time, with zero runtime overhead. We tested on 50 medical queries, 2,953 corpus documents, and two very different embedding models."
+    },
+    {
+      "id": "02-problem",
+      "slide_ref": "slide-2",
+      "duration_hint": 22,
+      "script": "The core problem is query-passage asymmetry. A patient asks 'what treats heart failure in elderly people?' while the gold-standard answer discusses ACE inhibitors, NYHA class III-IV HFrEF, and a 16% reduction in all-cause mortality. Even powerful embedding models see these as dissimilar — because they embed differently at the surface level. Our baseline recall at rank 3 is only 48%. More than half of all queries fail to surface the relevant document."
+    },
+    {
+      "id": "03-dual-strategy",
+      "slide_ref": "slide-3",
+      "duration_hint": 20,
+      "script": "We apply two complementary strategies — both at index time, so search stays a plain dot product with zero latency cost. Strategy A is Contextual Retrieval: an LLM generates a short summary that bridges the register gap before re-embedding. Strategy B is Centroid Pulling: we shift the failing document's vector toward the centroid of three rephrased query embeddings. Both strategies are applied surgically — only to the 26 queries that fail at baseline."
+    },
+    {
+      "id": "04-architecture",
+      "slide_ref": "slide-4",
+      "duration_hint": 18,
+      "script": "We run five Weaviate collections per embedding model — ten total. All collections start with identical plain vectors. Each collection isolates one experimental condition: plain baseline, context only, centroid pull only, both with a gentle alpha of 0.01, and both with a stronger alpha of 0.05. We also track context count, pull count, and last alpha per document so we can audit exactly what happened to each vector."
+    },
+    {
+      "id": "05-centroid-math",
+      "slide_ref": "slide-5",
+      "duration_hint": 22,
+      "script": "The centroid pull formula is a linear interpolation — a lerp — toward the query centroid. We take the failing document vector, compute the mean embedding of three rephrased query variants, and move the document a fraction alpha toward that centroid. We re-normalize to unit length after every step. Alpha of 0.01 moves about half a degree on the unit hypersphere — very gentle. Alpha of 0.05 moves about three degrees. We use rephrased variants rather than the original query so that the centroid represents a region of query space, not just one phrasing."
+    },
+    {
+      "id": "06-context-format",
+      "slide_ref": "slide-6",
+      "duration_hint": 18,
+      "script": "One critical detail about Contextual Retrieval: format matters enormously. Bracket format — [Context: summary]: doc — introduces unnatural tokens that shift the embedding into a different semantic region. Anthropic's actual method uses plain text prepend — summary, blank line, then document text. We discovered this bug in our initial implementation; the first run results were worse than shown here. We also apply it surgically to just 748 failing documents instead of all 2,953 — saving 74 percent of LLM calls."
+    },
+    {
+      "id": "07-pipeline",
+      "slide_ref": "slide-7",
+      "duration_hint": 16,
+      "script": "The benchmark pipeline has four steps. Establish a clean baseline with all collections at identical plain vectors. Identify the 26 queries where no ground-truth document appears in the top 3 results. Apply each strategy to the failing documents. Re-benchmark and compute deltas across Recall at 1 and 3, MRR, and NDCG at 3. This gives us clean before-and-after measurements isolated per strategy."
+    },
+    {
+      "id": "08-qwen3-results",
+      "slide_ref": "slide-8",
+      "duration_hint": 22,
+      "script": "The Qwen3 results are striking. Pure centroid pulling with alpha 0.01 achieves the largest R-at-3 gain — plus 6 percentage points — with zero text changes. That's purely a vector-space operation. Context retrieval alone actually hurts: minus 4 percent on R-at-3. Combined 005 with alpha 0.05 recovers and achieves the best MRR improvement at plus 3.6 percent. The story is clear: centroid pulling works; context enrichment alone doesn't work for dense retrieval."
+    },
+    {
+      "id": "09-the-surprise",
+      "slide_ref": "slide-9",
+      "duration_hint": 22,
+      "script": "This was the most counterintuitive finding. Contextual Retrieval, popularized by Anthropic for RAG, actually hurts when applied to dense vector retrieval. The root cause: queries embed as raw natural language, but context-enriched documents shift into a meta-description region of embedding space — a different semantic neighborhood. Cosine distance to the query actually increases. The centroid pull in Combined 005 compensates for this drift, which is why you need a larger alpha when combining the two strategies."
+    },
+    {
+      "id": "10-pubmedbert",
+      "slide_ref": "slide-10",
+      "duration_hint": 22,
+      "script": "We replicated the full experiment with PubMedBERT — a domain-specific medical BERT model. The results are strikingly different. Centroid pulling barely moves the needle. The reason: PubMedBERT is a masked language model not trained for retrieval. Document-to-query cosine similarity is only 0.05 to 0.19 — versus 0.26 to 0.66 for Qwen3. There's simply not enough cosine structure in the embedding space for the pull to be meaningful. Combined 005 is the only strategy with consistent positive signal, plus 2 percent R-at-3."
+    },
+    {
+      "id": "11-cross-model",
+      "slide_ref": "slide-11",
+      "duration_hint": 20,
+      "script": "Looking across both models: Combined 005 is the only strategy positive on both Qwen3 and PubMedBERT. Pure centroid pulling is spectacular for Qwen3 but essentially zero for PubMedBERT. This makes Combined 005 the safest universal recommendation when you don't know your embedding space quality in advance. Also notable: Qwen3 has a 14 percent higher baseline R-at-3 than PubMedBERT, confirming that retrieval-trained models outperform domain-specific MLM models for dense retrieval without fine-tuning."
+    },
+    {
+      "id": "12-takeaways",
+      "slide_ref": "slide-12",
+      "duration_hint": 22,
+      "script": "Five key takeaways. One: centroid pulling is the strongest single strategy — plus 6 percent R-at-3 for Qwen3, zero runtime cost. Two: contextual retrieval hurts dense retrieval — it was designed for BM25 keyword search, not cosine similarity. Three: Combined alpha 0.05 is the safest universal strategy, positive on both models. Four: embedding space quality is a prerequisite — the technique requires cosine-structured space from retrieval-trained models. Five: multi-step iteration, asymmetric instruction prefixes, and alpha sweeps remain open experiments likely to push further gains."
+    },
+    {
+      "id": "13-next-steps",
+      "slide_ref": "slide-13",
+      "duration_hint": 18,
+      "script": "Four promising next experiments. Multi-step iteration — Run 1 applied one pull step; iterating until top-3 should improve further. Qwen3's asymmetric instruction prefix mode — might resolve the context-hurts problem natively. A full alpha sweep from 0.01 to 0.20 to locate the over-pulling inflection point. And testing a retrieval fine-tuned domain model — biomed-contriever or similar — to see whether PubMedBERT's weakness is architecture or lack of retrieval training."
+    },
+    {
+      "id": "14-close",
+      "slide_ref": "slide-14",
+      "duration_hint": 14,
+      "script": "Thank you. Centroid pulling is a simple, mathematically grounded technique: move document vectors at index time toward where query vectors naturally cluster. No change to the search algorithm. No runtime cost. Plus 6 percent recall at rank 3 on a real medical benchmark. The code, data, and all benchmark results are available in the repository."
+    }
+  ]
+}
